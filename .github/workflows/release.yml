@@ -8,6 +8,11 @@ on:
     branches:
       - main
       - master
+    # config/config.json is fetched by the CLI at runtime (see README), so a
+    # config-only change needs no new binaries or release. Manual releases via
+    # workflow_dispatch are unaffected by path filters.
+    paths-ignore:
+      - config/config.json
   workflow_dispatch:
     inputs:
       release_tag:
