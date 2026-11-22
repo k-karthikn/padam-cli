@@ -12,6 +12,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
     "beautifulsoup4>=4.15.0",
+    "certifi>=2024.8.30",
     "httpx>=0.28.1",
     "inquirerpy>=0.3.4",
     "lxml>=6.1.1",

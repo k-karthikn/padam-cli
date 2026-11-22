@@ -2,12 +2,15 @@
 
 import json
 import os
+import ssl
 import tempfile
 import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
+
+import certifi
 
 from src.logger import Logger
 
@@ -24,6 +27,25 @@ DEFAULT_CONFIG = {
 
 class ConfigError(ValueError):
     pass
+
+
+def _ssl_context() -> ssl.SSLContext:
+    """Return a TLS context with a CA store that exists on this machine.
+
+    Frozen binaries bundle the build container's OpenSSL, whose compiled-in CA
+    paths (e.g. /etc/pki/tls/certs on manylinux) often do not exist on the
+    target machine. In that case the default context has no trust roots and
+    every HTTPS request fails with CERTIFICATE_VERIFY_FAILED. Fall back to the
+    certifi roots bundled by PyInstaller, while still preferring the system
+    store (and any custom CAs installed there) when it is available.
+    """
+    try:
+        context = ssl.create_default_context()
+        if context.get_ca_certs():
+            return context
+    except (OSError, ValueError, ssl.SSLError):
+        pass
+    return ssl.create_default_context(cafile=certifi.where())
 
 
 def validate_domain(value: object) -> str:
@@ -67,7 +89,7 @@ class Config:
     @staticmethod
     def _download(url: str) -> bytes:
         request = urllib.request.Request(url, headers={"User-Agent": "padam-cli/0.6.3"})
-        with urllib.request.urlopen(request, timeout=8) as response:
+        with urllib.request.urlopen(request, timeout=8, context=_ssl_context()) as response:
             if urlsplit(response.url).scheme != "https":
                 raise ConfigError("Remote config redirected to an insecure URL")
             data = response.read(64_001)

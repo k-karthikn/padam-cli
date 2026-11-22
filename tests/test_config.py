@@ -1,9 +1,13 @@
 import json
+import ssl
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from src.config import Config
+import certifi
+
+from src.config import Config, _ssl_context
 
 
 class ConfigTests(unittest.TestCase):
@@ -36,6 +40,16 @@ class ConfigTests(unittest.TestCase):
             self.assertFalse(config.fetch_config())
             self.assertEqual("https://good.example", config.moviesda)
             self.assertEqual("https://good.example", json.loads(cache.read_text())["domains"]["moviesda"])
+
+    def test_ssl_context_falls_back_to_bundled_roots_when_system_store_is_empty(self):
+        # Frozen builds can have no usable system CA store; the bundled
+        # certifi roots must still be used for the config download.
+        fallback = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        with mock.patch("src.config.ssl.create_default_context",
+                        side_effect=[ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT), fallback]) as create:
+            context = _ssl_context()
+        self.assertIs(fallback, context)
+        self.assertEqual(certifi.where(), create.call_args.kwargs["cafile"])
 
     def test_local_settings_work_without_domain_fields(self):
         with tempfile.TemporaryDirectory() as directory:
